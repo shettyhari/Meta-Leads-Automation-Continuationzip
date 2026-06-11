@@ -42,3 +42,8 @@ externalPort = 3001
 [userenv.shared]
 REDIRECT_BASE_URL = "https://6fca97c6-753b-4cab-a467-bc009f05b51d-00-2477y63t76x8z.pike.replit.dev"
 JWT_SECRET = "61248f41a7cac5cb37ca1fd86460fb0394f02dd3e895ceb18148da7648144b64"
+
+[deployment]
+deploymentTarget = "autoscale"
+run = ["node", "dist/index.js"]
+build = ["pnpm", "run", "build"]

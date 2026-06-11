@@ -8,7 +8,14 @@ const META_APP_ID = process.env.META_APP_ID || "";
 const META_APP_SECRET = process.env.META_APP_SECRET || "";
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "";
-const REDIRECT_BASE_URL = process.env.REDIRECT_BASE_URL || "http://localhost:5000";
+
+function getBaseUrl(): string {
+  if (process.env.REDIRECT_BASE_URL) return process.env.REDIRECT_BASE_URL;
+  const replitDomains = process.env.REPLIT_DOMAINS;
+  if (replitDomains) return `https://${replitDomains.split(",")[0].trim()}`;
+  return "http://localhost:5000";
+}
+const REDIRECT_BASE_URL = getBaseUrl();
 
 async function getUserIdFromRequest(req: Request): Promise<number | null> {
   try {
