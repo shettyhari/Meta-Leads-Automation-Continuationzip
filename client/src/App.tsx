@@ -5,6 +5,7 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
+import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import SetupWizard from "./pages/SetupWizard";
 import LeadsTable from "./pages/LeadsTable";
@@ -12,10 +13,10 @@ import ErrorLog from "./pages/ErrorLog";
 import AutomationSettings from "./pages/AutomationSettings";
 
 function Router() {
-  // make sure to consider if you need authentication for certain routes
   return (
     <Switch>
       <Route path={"/"} component={Home} />
+      <Route path={"/login"} component={Login} />
       <Route path={"/dashboard"} component={Dashboard} />
       <Route path={"/setup"} component={SetupWizard} />
       <Route path={"/automation/:id"} component={AutomationSettings} />

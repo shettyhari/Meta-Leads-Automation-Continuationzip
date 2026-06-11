@@ -1,15 +1,28 @@
 import { Request, Response } from "express";
 import * as db from "./db";
+import { sdk } from "./_core/sdk";
+import { COOKIE_NAME } from "@shared/const";
+import { parse as parseCookies } from "cookie";
 
 const META_APP_ID = process.env.META_APP_ID || "";
 const META_APP_SECRET = process.env.META_APP_SECRET || "";
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "";
-const REDIRECT_BASE_URL = process.env.REDIRECT_BASE_URL || "http://localhost:3000";
+const REDIRECT_BASE_URL = process.env.REDIRECT_BASE_URL || "http://localhost:5000";
 
-/**
- * Generate Meta OAuth authorization URL
- */
+async function getUserIdFromRequest(req: Request): Promise<number | null> {
+  try {
+    const cookies = parseCookies(req.headers.cookie || "");
+    const sessionCookie = cookies[COOKIE_NAME];
+    const session = await sdk.verifySession(sessionCookie);
+    if (!session) return null;
+    const user = await db.getUserByOpenId(session.openId);
+    return user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function getMetaAuthUrl(state: string): string {
   const params = new URLSearchParams({
     client_id: META_APP_ID,
@@ -18,27 +31,23 @@ export function getMetaAuthUrl(state: string): string {
     scope: "pages_manage_leads,pages_read_user_content,leads_retrieval",
     response_type: "code",
   });
-
   return `https://www.facebook.com/v19.0/dialog/oauth?${params.toString()}`;
 }
 
-/**
- * Handle Meta OAuth callback
- */
 export async function handleMetaCallback(req: Request, res: Response) {
   const { code, state } = req.query;
-  // In this template, user info is often stored in req.user or we need to get it from the session cookie
-  // However, since this is a redirect callback, we might need a different way to identify the user
-  // For now, let's assume the state contains the userId or we can get it from the cookie
-  const userId = (req as any).user?.id || 1; // Fallback to 1 for testing if not found
 
   if (!code || !state) {
     return res.status(400).json({ error: "Missing required parameters" });
   }
 
+  const userId = await getUserIdFromRequest(req);
+  if (!userId) {
+    return res.redirect(`${REDIRECT_BASE_URL}/login?error=session_expired`);
+  }
+
   try {
-    // Exchange code for access token
-    const tokenResponse = await fetch("https://graph.instagram.com/v19.0/oauth/access_token", {
+    const tokenResponse = await fetch("https://graph.facebook.com/v19.0/oauth/access_token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -50,13 +59,15 @@ export async function handleMetaCallback(req: Request, res: Response) {
     });
 
     if (!tokenResponse.ok) {
+      const errText = await tokenResponse.text();
+      console.error("[OAuth] Meta token exchange failed:", errText);
       throw new Error("Failed to exchange code for token");
     }
 
     const tokenData = await tokenResponse.json();
     const { access_token, expires_in } = tokenData;
 
-    // Get user's pages
+    // Get user's Facebook pages
     const pagesResponse = await fetch(
       `https://graph.facebook.com/v19.0/me/accounts?access_token=${access_token}`
     );
@@ -64,30 +75,19 @@ export async function handleMetaCallback(req: Request, res: Response) {
     const page = pagesData.data?.[0];
 
     if (!page) {
-      throw new Error("No Facebook pages found");
+      throw new Error("No Facebook pages found for this account");
     }
 
-    // Save Meta OAuth token
     const expiresAt = new Date(Date.now() + (expires_in || 5184000) * 1000);
-    await db.saveMetaOAuthToken(
-      userId,
-      access_token,
-      page.id,
-      page.name,
-      undefined,
-      expiresAt
-    );
+    await db.saveMetaOAuthToken(userId, access_token, page.id, page.name, undefined, expiresAt);
 
     res.redirect(`${REDIRECT_BASE_URL}/setup?meta=connected`);
   } catch (error) {
     console.error("[OAuth] Meta callback error:", error);
-    res.status(500).json({ error: "OAuth callback failed" });
+    res.redirect(`${REDIRECT_BASE_URL}/setup?error=meta_failed`);
   }
 }
 
-/**
- * Generate Google OAuth authorization URL
- */
 export function getGoogleAuthUrl(state: string): string {
   const params = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
@@ -98,23 +98,22 @@ export function getGoogleAuthUrl(state: string): string {
     access_type: "offline",
     prompt: "consent",
   });
-
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 }
 
-/**
- * Handle Google OAuth callback
- */
 export async function handleGoogleCallback(req: Request, res: Response) {
   const { code, state } = req.query;
-  const userId = (req as any).user?.id || 1; // Fallback to 1 for testing if not found
 
   if (!code || !state) {
     return res.status(400).json({ error: "Missing required parameters" });
   }
 
+  const userId = await getUserIdFromRequest(req);
+  if (!userId) {
+    return res.redirect(`${REDIRECT_BASE_URL}/login?error=session_expired`);
+  }
+
   try {
-    // Exchange code for access token
     const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -128,31 +127,24 @@ export async function handleGoogleCallback(req: Request, res: Response) {
     });
 
     if (!tokenResponse.ok) {
+      const errText = await tokenResponse.text();
+      console.error("[OAuth] Google token exchange failed:", errText);
       throw new Error("Failed to exchange code for token");
     }
 
     const tokenData = await tokenResponse.json();
     const { access_token, refresh_token, expires_in } = tokenData;
 
-    // Save Google OAuth token
     const expiresAt = new Date(Date.now() + (expires_in || 3600) * 1000);
-    await db.saveGoogleOAuthToken(
-      userId,
-      access_token,
-      refresh_token,
-      expiresAt
-    );
+    await db.saveGoogleOAuthToken(userId, access_token, refresh_token, expiresAt);
 
     res.redirect(`${REDIRECT_BASE_URL}/setup?google=connected`);
   } catch (error) {
     console.error("[OAuth] Google callback error:", error);
-    res.status(500).json({ error: "OAuth callback failed" });
+    res.redirect(`${REDIRECT_BASE_URL}/setup?error=google_failed`);
   }
 }
 
-/**
- * Refresh Google OAuth token if expired
- */
 export async function refreshGoogleToken(refreshToken: string): Promise<string> {
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -173,95 +165,56 @@ export async function refreshGoogleToken(refreshToken: string): Promise<string> 
   return data.access_token;
 }
 
-/**
- * Fetch Meta Lead Forms for a page
- */
 export async function fetchMetaLeadForms(pageId: string, accessToken: string) {
   const url = `https://graph.facebook.com/v19.0/${pageId}/leadgen_forms?access_token=${accessToken}`;
   const response = await fetch(url);
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch lead forms");
-  }
-
+  if (!response.ok) throw new Error("Failed to fetch lead forms");
   const data = await response.json();
   return data.data || [];
 }
 
-/**
- * Fetch Meta Lead Form fields
- */
 export async function fetchMetaLeadFormFields(formId: string, accessToken: string) {
   const url = `https://graph.facebook.com/v19.0/${formId}/fields?access_token=${accessToken}`;
   const response = await fetch(url);
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch form fields");
-  }
-
+  if (!response.ok) throw new Error("Failed to fetch form fields");
   const data = await response.json();
   return data.data || [];
 }
 
-/**
- * Fetch Google Spreadsheets
- */
 export async function fetchGoogleSpreadsheets(accessToken: string) {
   const response = await fetch(
     "https://www.googleapis.com/drive/v3/files?q=mimeType='application/vnd.google-apps.spreadsheet'&spaces=drive&pageSize=100",
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    }
+    { headers: { Authorization: `Bearer ${accessToken}` } }
   );
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch spreadsheets");
-  }
-
+  if (!response.ok) throw new Error("Failed to fetch spreadsheets");
   const data = await response.json();
   return data.files || [];
 }
 
-/**
- * Fetch Google Worksheets (sheets) for a spreadsheet
- */
 export async function fetchGoogleWorksheets(spreadsheetId: string, accessToken: string) {
   const response = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    }
+    { headers: { Authorization: `Bearer ${accessToken}` } }
   );
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch worksheets");
-  }
-
+  if (!response.ok) throw new Error("Failed to fetch worksheets");
   const data = await response.json();
   return data.sheets || [];
 }
 
-/**
- * Get or create headers in Google Sheet
- */
 export async function ensureSheetHeaders(
   spreadsheetId: string,
   worksheetId: string,
   accessToken: string,
   headers: string[]
 ) {
-  // Check if headers already exist
   const response = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${worksheetId}!1:1`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    }
+    { headers: { Authorization: `Bearer ${accessToken}` } }
   );
 
   const data = await response.json();
   const existingHeaders = data.values?.[0] || [];
 
-  // If headers don't exist or are incomplete, add them
   if (existingHeaders.length === 0 || existingHeaders.some((h: string) => !h)) {
     const updateResponse = await fetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${worksheetId}!1:1?valueInputOption=USER_ENTERED`,
@@ -271,15 +224,10 @@ export async function ensureSheetHeaders(
           Authorization: `Bearer ${accessToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          values: [headers],
-        }),
+        body: JSON.stringify({ values: [headers] }),
       }
     );
-
-    if (!updateResponse.ok) {
-      throw new Error("Failed to set sheet headers");
-    }
+    if (!updateResponse.ok) throw new Error("Failed to set sheet headers");
   }
 
   return existingHeaders;
