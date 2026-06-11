@@ -3,14 +3,31 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowRight, Plus, TrendingUp, AlertCircle } from "lucide-react";
-import { Link } from "wouter";
+import { ArrowRight, Plus, TrendingUp, LogOut } from "lucide-react";
+import { Link, useLocation } from "wouter";
 import { format } from "date-fns";
+import { useEffect } from "react";
 
 export default function Dashboard() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, isAuthenticated } = useAuth();
+  const [, navigate] = useLocation();
+  const utils = trpc.useUtils();
+
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      navigate("/login");
+    }
+  }, [authLoading, isAuthenticated, navigate]);
+
   const { data: overview, isLoading } = trpc.dashboard.getOverview.useQuery(undefined, {
     enabled: !!user,
+  });
+
+  const logout = trpc.auth.logout.useMutation({
+    onSuccess: () => {
+      utils.auth.me.invalidate();
+      navigate("/login");
+    },
   });
 
   if (authLoading || isLoading) {
@@ -40,14 +57,25 @@ export default function Dashboard() {
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-4xl font-bold text-slate-900">Meta Lead Automation</h1>
-              <p className="text-slate-600 mt-2">Sync your Facebook leads to Google Sheets in real-time</p>
+              <p className="text-slate-600 mt-2">Welcome back, {user?.name || user?.email}</p>
             </div>
-            <Link href="/setup">
-              <Button className="gap-2 bg-blue-600 hover:bg-blue-700">
-                <Plus className="w-4 h-4" />
-                New Automation
+            <div className="flex items-center gap-3">
+              <Link href="/setup">
+                <Button className="gap-2 bg-blue-600 hover:bg-blue-700">
+                  <Plus className="w-4 h-4" />
+                  New Automation
+                </Button>
+              </Link>
+              <Button
+                variant="outline"
+                className="gap-2 border-slate-300 text-slate-600 hover:text-slate-900"
+                onClick={() => logout.mutate()}
+                disabled={logout.isPending}
+              >
+                <LogOut className="w-4 h-4" />
+                Sign Out
               </Button>
-            </Link>
+            </div>
           </div>
         </div>
       </div>

@@ -7,8 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CheckCircle2, Circle, AlertCircle, ExternalLink, Loader2 } from "lucide-react";
-import { useLocation } from "wouter";
+import { CheckCircle2, ExternalLink, Loader2, ArrowLeft } from "lucide-react";
+import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 
 type Step = "meta-connect" | "meta-select" | "google-connect" | "google-select" | "field-mapping" | "complete";
@@ -23,8 +23,15 @@ const STEPS: { id: Step; title: string; description: string }[] = [
 ];
 
 export default function SetupWizard() {
-  const { user } = useAuth();
+  const { user, loading: authLoading, isAuthenticated } = useAuth();
   const [location, navigate] = useLocation();
+
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      navigate("/login");
+    }
+  }, [authLoading, isAuthenticated, navigate]);
+
   const [currentStep, setCurrentStep] = useState<Step>("meta-connect");
   
   // Selection state
@@ -166,9 +173,12 @@ export default function SetupWizard() {
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
       {/* Header */}
       <div className="border-b border-slate-200 bg-white shadow-sm">
-        <div className="max-w-4xl mx-auto px-8 py-8">
+        <div className="max-w-4xl mx-auto px-8 py-6">
+          <Link href="/dashboard" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900 mb-4 transition-colors">
+            <ArrowLeft className="w-4 h-4" /> Back to Dashboard
+          </Link>
           <h1 className="text-3xl font-bold text-slate-900">Setup Automation</h1>
-          <p className="text-slate-600 mt-2">Configure your Meta Lead Ads to Google Sheets automation</p>
+          <p className="text-slate-600 mt-1">Configure your Meta Lead Ads to Google Sheets automation</p>
         </div>
       </div>
 

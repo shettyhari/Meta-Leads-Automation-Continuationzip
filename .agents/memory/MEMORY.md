@@ -1,0 +1,2 @@
+- [Auth setup](auth-setup.md) — local email/password auth with bcrypt; JWT signed with JWT_SECRET env var; appId must not be empty in JWT payload
+- [OAuth callbacks](oauth-setup.md) — Meta uses graph.facebook.com (not instagram); callbacks read session cookie to identify user; REDIRECT_BASE_URL must match dev domain
