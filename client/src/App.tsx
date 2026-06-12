@@ -11,6 +11,7 @@ import SetupWizard from "./pages/SetupWizard";
 import LeadsTable from "./pages/LeadsTable";
 import ErrorLog from "./pages/ErrorLog";
 import AutomationSettings from "./pages/AutomationSettings";
+import Privacy from "./pages/Privacy";
 
 function Router() {
   return (
@@ -22,6 +23,7 @@ function Router() {
       <Route path={"/automation/:id"} component={AutomationSettings} />
       <Route path={"/leads/:id"} component={LeadsTable} />
       <Route path={"/errors/:id"} component={ErrorLog} />
+      <Route path={"/privacy"} component={Privacy} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
