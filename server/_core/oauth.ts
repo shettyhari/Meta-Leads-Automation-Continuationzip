@@ -4,6 +4,7 @@ import * as db from "../db";
 import { getSessionCookieOptions } from "./cookies";
 import { sdk } from "./sdk";
 import { handleMetaCallback, handleGoogleCallback } from "../oauth-handlers";
+import { handleWebhookVerification, handleWebhookEvent } from "../webhook";
 
 function getQueryParam(req: Request, key: string): string | undefined {
   const value = req.query[key];
@@ -57,4 +58,8 @@ export function registerOAuthRoutes(app: Express) {
 
   // Google OAuth Callback
   app.get("/api/oauth/google/callback", handleGoogleCallback);
+
+  // Meta Webhook — verification (GET) and event receiver (POST)
+  app.get("/api/webhook/meta", handleWebhookVerification);
+  app.post("/api/webhook/meta", handleWebhookEvent);
 }

@@ -13,7 +13,7 @@ export function handleWebhookVerification(req: Request, res: Response) {
   const token = req.query["hub.verify_token"];
   const challenge = req.query["hub.challenge"];
 
-  const verifyToken = process.env.META_WEBHOOK_VERIFY_TOKEN;
+  const verifyToken = process.env.META_VERIFY_TOKEN;
 
   if (mode && token) {
     if (mode === "subscribe" && token === verifyToken) {
